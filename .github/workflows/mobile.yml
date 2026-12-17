@@ -4,6 +4,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      mac:
+        description: macOS runner for iPhone
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-latest
+          - macos-15
 
 permissions:
   contents: read
@@ -38,7 +47,7 @@ jobs:
           if-no-files-found: error
 
   iphone:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
