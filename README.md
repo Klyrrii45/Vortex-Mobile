@@ -16,6 +16,6 @@
 
 Для локальной сборки Android нужны JDK 25, Android SDK 36 и Gradle 9.4.1. Выполни из android команду `gradle :app:assembleRelease :app:assembleDebug`. Подпиши релиз локально через apksigner. Отпечаток SHA-256 первого сертификата Vortex Mobile — `a563795a48799eb9fa2ec299c21a22dbab337ecaff71be6c4057cfe42b8302f9`.
 
-На macOS с Xcode и XcodeGen выполни `bash ios/build.sh`. Результат появится в `ios/build/Vortex-iOS-unsigned.ipa`.
+На macOS с Xcode и XcodeGen выполни `bash ios/build.sh`. Результаты появятся в `ios/build/Vortex-iOS-unsigned.ipa` и `ios/build/Vortex-unsigned.xcarchive.zip`. Архив Xcode служит для проверки сборки. Перед отправкой в App Store Connect нужны зарегистрированный идентификатор приложения и подпись Apple Developer Program. Эта сборка не публикует приложение в магазине.
 
 Ключи подписи, пароли, база данных и серверная часть в проект не входят.
