@@ -6,6 +6,7 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private let web: WKWebView = {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         return WKWebView(frame: .zero, configuration: config)
     }()

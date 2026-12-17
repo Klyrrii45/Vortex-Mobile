@@ -16,6 +16,7 @@ app="$stage/Payload/Vortex.app"
 ditto "$archive/Products/Applications/Vortex.app" "$app"
 lipo "$app/Vortex" -verify_arch arm64
 plutil -lint "$app/Info.plist"
+test "$(plutil -extract UIBackgroundModes.0 raw -o - "$app/Info.plist")" = audio
 plutil -extract NSMicrophoneUsageDescription raw -o - "$app/Info.plist"
 plutil -extract UIApplicationSceneManifest xml1 -o - "$app/Info.plist"
 test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = chat.vortex.mobile

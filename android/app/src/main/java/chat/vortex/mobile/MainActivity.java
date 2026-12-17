@@ -3,13 +3,16 @@ package chat.vortex.mobile;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
+import android.util.Rational;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -29,6 +32,9 @@ public final class MainActivity extends Activity {
     private PermissionRequest capture;
     private boolean asking;
     private byte[] download;
+    private WebMessagePort callPort;
+    private boolean videoConnected;
+    private boolean miniWindow;
 
     private static boolean trusted(Uri uri) {
         return uri != null && "https".equals(uri.getScheme())
@@ -93,7 +99,13 @@ public final class MainActivity extends Activity {
                 }
                 return true;
             }
-            @Override public void onPageFinished(WebView w,String url) { progress.setVisibility(View.GONE); }
+            @Override public void onPageStarted(WebView w,String url,android.graphics.Bitmap icon) {
+                disconnectPort();
+            }
+            @Override public void onPageFinished(WebView w,String url) {
+                progress.setVisibility(View.GONE);
+                if (onServer() && trusted(Uri.parse(url)) && callPort==null) connectPort();
+            }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e) {
                 if (r.isForMainFrame()) showError();
             }
@@ -142,6 +154,64 @@ public final class MainActivity extends Activity {
     }
 
     private boolean onServer() { return chat.getUrl()!=null && trusted(Uri.parse(chat.getUrl())); }
+    // Only the top-level Vortex page receives this single-purpose message port.
+    private void connectPort() {
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return;
+        WebMessagePort[] pair=chat.createWebMessageChannel();
+        callPort=pair[0];
+        callPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
+            @Override public void onMessage(WebMessagePort port,WebMessage message) {
+                if (port!=callPort || isFinishing() || !onServer()) return;
+                String event=message.getData();
+                if ("ready".equals(event)) setVideoConnected(true);
+                else if ("idle".equals(event)) setVideoConnected(false);
+                else if ("enter".equals(event)) enterCallWindow();
+            }
+        });
+        chat.postWebMessage(new WebMessage("vortex-pip",new WebMessagePort[]{pair[1]}),Uri.parse(ORIGIN));
+    }
+    private void disconnectPort(){
+        if (callPort!=null) {callPort.close();callPort=null;}
+        if (videoConnected) setVideoConnected(false);
+    }
+    private void tellPage(String event) {
+        if (callPort==null || !onServer()) return;
+        try { callPort.postMessage(new WebMessage(event)); }
+        catch (IllegalStateException ignored) {}
+    }
+    private PictureInPictureParams params() {
+        PictureInPictureParams.Builder builder=new PictureInPictureParams.Builder()
+                .setAspectRatio(new Rational(3,4));
+        if (Build.VERSION.SDK_INT>=31) builder.setAutoEnterEnabled(videoConnected);
+        return builder.build();
+    }
+    private void setVideoConnected(boolean ready) {
+        videoConnected=ready;
+        if (isFinishing() || isDestroyed()) return;
+        try { setPictureInPictureParams(params()); }
+        catch (IllegalStateException | IllegalArgumentException ignored) {}
+        if (!ready && (miniWindow || isInPictureInPictureMode())) {
+            chat.setVisibility(View.INVISIBLE);
+            finish();
+        }
+    }
+    private void enterCallWindow() {
+        if (!videoConnected || !onServer() || isFinishing() || isInPictureInPictureMode()) return;
+        try {
+            if (enterPictureInPictureMode(params())) return;
+        } catch (IllegalStateException | IllegalArgumentException ignored) {}
+        tellPage("unavailable");
+    }
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (Build.VERSION.SDK_INT<31 && videoConnected) enterCallWindow();
+    }
+    @Override public void onPictureInPictureModeChanged(boolean active, Configuration config) {
+        super.onPictureInPictureModeChanged(active,config);
+        miniWindow=active;
+        if (active && !videoConnected) { chat.setVisibility(View.INVISIBLE);finish();return; }
+        tellPage(active ? "system-on" : "system-off");
+    }
     private void answerCapture(boolean ok) {
         PermissionRequest r=capture;
         capture=null;
@@ -204,7 +274,7 @@ public final class MainActivity extends Activity {
         }
     }
     private void notice(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
-    private void showError(){progress.setVisibility(View.GONE);offline.setVisibility(View.VISIBLE);}
+    private void showError(){disconnectPort();progress.setVisibility(View.GONE);offline.setVisibility(View.VISIBLE);}
     private void load(){
         offline.setVisibility(View.GONE);
         progress.setVisibility(View.VISIBLE);
@@ -212,15 +282,25 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){back();}
     private void back(){
-        chat.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true;}"
+        chat.evaluateJavascript("(()=>{const m=document.querySelector('#vxCall[open]:not(.vc-mini) [data-ctl=mini]:not([hidden])');"
+            +"if(m){m.click();return true;}const d=document.querySelector('dialog[open]:not(.vc-mini)');if(d){d.close();return true;}"
             +"const b=document.querySelector('#app.open [data-do=back]');"
             +"if(b&&b.getClientRects().length){b.click();return true;}return false})()",value->{
                 if(!"true".equals(value)) { if(chat.canGoBack())chat.goBack();else moveTaskToBack(true); }
             });
     }
-    @Override protected void onPause(){ chat.onPause();super.onPause(); }
-    @Override protected void onResume(){ super.onResume();chat.onResume(); }
+    // PiP pauses the Activity while WebRTC still needs a visible, running WebView.
+    @Override protected void onStart(){ super.onStart();chat.onResume(); }
+    @Override protected void onStop(){
+        if (miniWindow && videoConnected && !isChangingConfigurations()) {
+            tellPage("dismiss");
+            finish();
+        }
+        chat.onPause();
+        super.onStop();
+    }
     @Override protected void onDestroy(){
+        disconnectPort();
         if(chooser!=null)chooser.onReceiveValue(null);
         answerCapture(false);
         ((FrameLayout)chat.getParent()).removeView(chat);
