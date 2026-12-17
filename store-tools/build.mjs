@@ -11,7 +11,11 @@ fs.writeFileSync(site+'assets/symbols.svg','<svg xmlns="http://www.w3.org/2000/s
  return '<symbol id="'+id+'" viewBox="0 0 24 24">'+raw.slice(raw.indexOf('>',raw.indexOf('<svg'))+1,raw.lastIndexOf('</svg>'))+'</symbol>'
 }).join('')+'</svg>')
 for(const id of ['latin','cyrillic'])fs.copyFileSync(modules+'@fontsource-variable/nunito/files/nunito-'+id+'-wght-normal.woff2',site+'assets/'+id+'.woff2')
+// Public Apple intermediate, pinned here so signing never has to request it.
+const ca=Buffer.from(await (await fetch('https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer')).arrayBuffer())
+if(createHash('sha256').update(ca).digest('hex')!=='dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f')throw Error('Unexpected public Apple CA')
 const code=[
+  'const appleG3="'+ca.toString('base64')+'"',
   'self.window=self;',
   read(modules+'jszip/dist/jszip.min.js'),
   read(modules+'node-forge/dist/forge.min.js'),
