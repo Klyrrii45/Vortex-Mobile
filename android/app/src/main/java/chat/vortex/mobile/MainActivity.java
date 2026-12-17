@@ -23,7 +23,7 @@ import java.util.Arrays;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
-    private static final String ORIGIN = "https://95.170.96.49";
+    static final String ORIGIN = "https://95.170.96.49";
     private static final int CHOOSE = 1, AUDIO = 2, SAVE = 3;
     private WebView chat;
     private LinearLayout offline;
@@ -35,6 +35,8 @@ public final class MainActivity extends Activity {
     private WebMessagePort callPort;
     private boolean videoConnected;
     private boolean miniWindow;
+    private WebMessagePort alerts;
+    private String pendingAlert;
 
     private static boolean trusted(Uri uri) {
         return uri != null && "https".equals(uri.getScheme())
@@ -45,6 +47,7 @@ public final class MainActivity extends Activity {
     @Override @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (state==null) readAlert(getIntent());
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -105,6 +108,7 @@ public final class MainActivity extends Activity {
             @Override public void onPageFinished(WebView w,String url) {
                 progress.setVisibility(View.GONE);
                 if (onServer() && trusted(Uri.parse(url)) && callPort==null) connectPort();
+                if (onServer() && trusted(Uri.parse(url)) && alerts==null) connectAlerts();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e) {
                 if (r.isForMainFrame()) showError();
@@ -171,8 +175,71 @@ public final class MainActivity extends Activity {
         chat.postWebMessage(new WebMessage("vortex-pip",new WebMessagePort[]{pair[1]}),Uri.parse(ORIGIN));
     }
     private void disconnectPort(){
+        if (alerts!=null) {alerts.close();alerts=null;}
         if (callPort!=null) {callPort.close();callPort=null;}
         if (videoConnected) setVideoConnected(false);
+    }
+    private void readAlert(Intent intent) {
+        if (!Alerts.OPEN.equals(intent.getAction())) return;
+        try {
+            JSONObject item=new JSONObject().put("action","open");
+            for (String k:new String[]{"uid","chat","call"}) {
+                String v=intent.getStringExtra(k);
+                if (v!=null && v.matches("[a-f0-9-]{36}")) item.put(k,v);
+            }
+            if (item.has("uid") && item.has("chat")) pendingAlert=item.toString();
+        } catch(org.json.JSONException ignored){}
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        readAlert(intent);
+        alertStatus();
+    }
+    private void alertStatus(){
+        if (alerts==null || !onServer())return;
+        var prefs=Alerts.prefs(this);
+        try {
+            alerts.postMessage(new WebMessage(new JSONObject().put("action","status")
+                .put("enabled",Alerts.enabled(this)).put("uid",prefs.getString("uid","")).toString()));
+            if(pendingAlert!=null){alerts.postMessage(new WebMessage(pendingAlert));pendingAlert=null;}
+        }catch(IllegalStateException|org.json.JSONException ignored){}
+    }
+    private void connectAlerts(){
+        WebMessagePort[] pair=chat.createWebMessageChannel();
+        alerts=pair[0];
+        alerts.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
+            @Override public void onMessage(WebMessagePort port,WebMessage msg){
+                if(port!=alerts || !onServer() || isFinishing())return;
+                try {
+                    JSONObject data=new JSONObject(msg.getData());
+                    switch(data.getString("action")){
+                        case "request":
+                            if(Build.VERSION.SDK_INT>=33 && !Alerts.allowed(MainActivity.this)){
+                                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
+                                return;
+                            }
+                            permissionAnswer();
+                            return;
+                        case "enable":
+                            String key=data.getString("key"),uid=data.getString("uid");
+                            if(!key.matches("[A-Za-z0-9_-]{43}") || !uid.matches("[a-f0-9-]{36}") ||
+                               !Alerts.allowed(MainActivity.this))return;
+                            Alerts.disable(MainActivity.this);
+                            Alerts.prefs(MainActivity.this).edit().putString("key",key).putString("uid",uid)
+                                .putLong("after",data.getLong("after")).apply();
+                            Alerts.start(MainActivity.this);
+                            break;
+                        case "disable":Alerts.disable(MainActivity.this);break;
+                    }
+                    alertStatus();
+                } catch (org.json.JSONException | RuntimeException e) {alertStatus();}
+            }
+        });
+        chat.postWebMessage(new WebMessage("vortex-alerts",new WebMessagePort[]{pair[1]}),Uri.parse(ORIGIN));
+    }
+    private void permissionAnswer(){
+        if(alerts!=null && onServer()) alerts.postMessage(new WebMessage(Alerts.allowed(this)?
+            "{\"action\":\"granted\"}":"{\"action\":\"blocked\"}"));
     }
     private void tellPage(String event) {
         if (callPort==null || !onServer()) return;
@@ -221,6 +288,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
         super.onRequestPermissionsResult(code,names,results);
+        if (code==4)permissionAnswer();
         if (code==AUDIO) {
             asking=false;
             answerCapture(results.length>0 && Arrays.stream(results).allMatch(p -> p==PackageManager.PERMISSION_GRANTED));
@@ -290,7 +358,11 @@ public final class MainActivity extends Activity {
             });
     }
     // PiP pauses the Activity while WebRTC still needs a visible, running WebView.
-    @Override protected void onStart(){ super.onStart();chat.onResume(); }
+    @Override protected void onStart(){
+        super.onStart();chat.onResume();
+        if(Alerts.enabled(this))Alerts.start(this);
+        alertStatus();
+    }
     @Override protected void onStop(){
         if (miniWindow && videoConnected && !isChangingConfigurations()) {
             tellPage("dismiss");
