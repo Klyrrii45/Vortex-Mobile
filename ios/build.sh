@@ -14,7 +14,9 @@ app="$stage/Payload/Vortex.app"
 ditto build/DerivedData/Build/Products/Release-iphoneos/Vortex.app "$app"
 lipo "$app/Vortex" -verify_arch arm64
 plutil -lint "$app/Info.plist"
-plutil -extract NSMicrophoneUsageDescription raw "$app/Info.plist"
-plutil -extract UIApplicationSceneManifest xml1 "$app/Info.plist"
+plutil -extract NSMicrophoneUsageDescription raw -o - "$app/Info.plist"
+plutil -extract UIApplicationSceneManifest xml1 -o - "$app/Info.plist"
+test "$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist")" = chat.vortex.mobile
+test "$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")" = Vortex
 ditto -c -k --norsrc --keepParent "$stage/Payload" build/Vortex-iOS-unsigned.ipa
 unzip -tq build/Vortex-iOS-unsigned.ipa
