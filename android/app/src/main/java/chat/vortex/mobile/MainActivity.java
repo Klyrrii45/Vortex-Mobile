@@ -26,7 +26,8 @@ public final class MainActivity extends Activity {
     private LinearLayout offline;
     private ProgressBar progress;
     private ValueCallback<Uri[]> chooser;
-    private PermissionRequest microphone;
+    private PermissionRequest capture;
+    private boolean asking;
     private byte[] download;
 
     private static boolean trusted(Uri uri) {
@@ -75,6 +76,7 @@ public final class MainActivity extends Activity {
         WebSettings settings = chat.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -111,17 +113,26 @@ public final class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPermissionRequest(PermissionRequest r) {
-                if (!trusted(r.getOrigin()) || !onServer() || microphone != null ||
-                    !Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                if (!trusted(r.getOrigin()) || !onServer() || capture != null || asking) {
                     r.deny(); return;
                 }
-                microphone = r;
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)
-                    answerMic(true);
-                else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO);
+                var needed = new java.util.ArrayList<String>();
+                for (String resource : r.getResources()) {
+                    String permission;
+                    if (resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) permission=Manifest.permission.RECORD_AUDIO;
+                    else if (resource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) permission=Manifest.permission.CAMERA;
+                    else { r.deny(); return; }
+                    if (checkSelfPermission(permission)!=PackageManager.PERMISSION_GRANTED) needed.add(permission);
+                }
+                capture=r;
+                if (needed.isEmpty()) answerCapture(true);
+                else {
+                    asking=true;
+                    requestPermissions(needed.toArray(new String[0]), AUDIO);
+                }
             }
             @Override public void onPermissionRequestCanceled(PermissionRequest r) {
-                if (microphone == r) microphone = null;
+                if (capture == r) capture = null;
             }
         });
         chat.setDownloadListener((url,ua,disposition,mime,size) -> saveBlob(url,disposition,mime));
@@ -131,16 +142,19 @@ public final class MainActivity extends Activity {
     }
 
     private boolean onServer() { return chat.getUrl()!=null && trusted(Uri.parse(chat.getUrl())); }
-    private void answerMic(boolean ok) {
-        PermissionRequest r=microphone;
-        microphone=null;
+    private void answerCapture(boolean ok) {
+        PermissionRequest r=capture;
+        capture=null;
         if (r==null) return;
-        if (ok && onServer()) r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        if (ok && onServer() && trusted(r.getOrigin())) r.grant(r.getResources());
         else r.deny();
     }
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
         super.onRequestPermissionsResult(code,names,results);
-        if (code==AUDIO) answerMic(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED);
+        if (code==AUDIO) {
+            asking=false;
+            answerCapture(results.length>0 && Arrays.stream(results).allMatch(p -> p==PackageManager.PERMISSION_GRANTED));
+        }
     }
     private void saveBlob(String url,String disposition,String mime) {
         if (!onServer() || download!=null || !url.startsWith("blob:"+ORIGIN+"/")) return;
@@ -208,7 +222,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){ super.onResume();chat.onResume(); }
     @Override protected void onDestroy(){
         if(chooser!=null)chooser.onReceiveValue(null);
-        answerMic(false);
+        answerCapture(false);
         ((FrameLayout)chat.getParent()).removeView(chat);
         chat.destroy();
         super.onDestroy();

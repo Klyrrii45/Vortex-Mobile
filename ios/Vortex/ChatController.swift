@@ -3,7 +3,12 @@ import WebKit
 
 final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private let home = URL(string: "https://95.170.96.49/")!
-    private let web = WKWebView(frame: .zero)
+    private let web: WKWebView = {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
+        return WKWebView(frame: .zero, configuration: config)
+    }()
     private let progress = UIActivityIndicatorView(style: .large)
     private let offline = UIStackView()
     private var files = [ObjectIdentifier: URL]()
@@ -130,7 +135,7 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let local = frame.isMainFrame && trusted(webView.url) && origin.protocol == "https"
             && origin.host == home.host && (origin.port == 0 || origin.port == 443)
-        decisionHandler(local && type == .microphone ? .prompt : .deny)
+        decisionHandler(local ? .prompt : .deny)
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction,
