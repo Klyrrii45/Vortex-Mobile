@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101a2a">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Vortex Store</title>
+<link rel="icon" href="assets/bag.svg">
+<link rel="manifest" href="store.webmanifest">
+<link rel="stylesheet" href="store.css">
+<script src="store.js" defer></script>
+</head>
+<body>
+<div class="shell">
+<header id="head"></header>
+<main id="store">
+ <div id="searchbar" hidden><input type="search" placeholder="Найти приложение" aria-label="Поиск" maxlength="60" autocomplete="off"></div>
+ <div id="catalog"></div>
+ <section id="empty" hidden><h2>Ничего не найдено</h2><p>Попробуй «Vortex», «iPhone» или «Android».</p></section>
+ <div id="support"></div>
+</main>
+<main id="certificate" hidden>
+ <h3>Подпись для iPhone</h3>
+ <section class="panel">
+  <div class="intro"><strong>Vortex Chat</strong><small>chat.vortex.mobile · iOS 16+</small></div>
+  <div id="picker"></div>
+  <div class="secret"><input type="password" id="password" placeholder="Пароль от .p12" aria-label="Пароль от .p12" autocomplete="off" maxlength="256" autocapitalize="off"><button data-op="eye" aria-label="Показать пароль"></button></div>
+ </section>
+ <p class="note">Выбери свои файлы в приложении «Файлы». Профиль должен разрешать установку Vortex на твой iPhone.</p>
+ <div id="result" aria-live="polite"></div>
+ <button class="primary" data-op="sign">Подписать IPA</button>
+ <button class="link" data-op="clear">Очистить данные</button>
+ <div class="privacy"><strong>Только на этом устройстве</strong><p>Подпись выполняется в браузере. Ключ, пароль и профиль не отправляются на сервер. После подписи поля очищаются. Подписанный IPA содержит твой профиль, не публикуй его.</p></div>
+ <p class="note">Есть только ESign? Скачай исходный IPA в магазине и подпиши его в ESign своим сертификатом.</p>
+</main>
+<main id="settings" hidden></main>
+<main id="downloads" hidden></main>
+<main id="details" hidden></main>
+<nav aria-label="Разделы"></nav>
+</div>
+<div role="status" id="toast" hidden></div>
+<noscript>Включи JavaScript для работы магазина.</noscript>
+</body></html>

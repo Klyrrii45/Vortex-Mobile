@@ -15,6 +15,12 @@ local.properties
 .env*
 *.ipa
 *.apk
+!docs/assets/Vortex-iOS-unsigned.ipa
+!docs/assets/Vortex-Android.apk
+node_modules/
+*.pfx
+*.cer
+*.provisionprofile
 *.aab
 *.xcodeproj/
 xcuserdata/

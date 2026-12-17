@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "jszip": "^3.10.2",
+    "lucide-static": "^1.94.0",
+    "node-forge": "^1.4.5",
+    "zsign-wasm": "^0.0.4"
+  }
+}

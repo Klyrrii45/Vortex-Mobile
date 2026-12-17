@@ -3,6 +3,12 @@ name: Vortex Mobile
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'store-tools/**'
+      - 'README.md'
+      - '.gitattributes'
+      - '.gitignore'
   workflow_dispatch:
     inputs:
       mac:

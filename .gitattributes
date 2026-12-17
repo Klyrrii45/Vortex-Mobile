@@ -1,2 +1,6 @@
 * text=auto eol=lf
 *.png binary
+*.woff2 binary
+*.ipa binary
+*.apk binary
+docs/assets/signer.html binary
