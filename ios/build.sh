@@ -12,7 +12,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/Payload"
 app="$stage/Payload/Vortex.app"
 ditto build/DerivedData/Build/Products/Release-iphoneos/Vortex.app "$app"
-lipo -verify_arch arm64 "$app/Vortex"
+lipo "$app/Vortex" -verify_arch arm64
 plutil -lint "$app/Info.plist"
 plutil -extract NSMicrophoneUsageDescription raw "$app/Info.plist"
 plutil -extract UIApplicationSceneManifest xml1 "$app/Info.plist"
