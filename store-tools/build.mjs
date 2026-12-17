@@ -41,7 +41,7 @@ window.addEventListener('message',e=>{
 fs.writeFileSync(site+'assets/signer.html',`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${sha(bootstrap)}' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"><script type="application/octet-stream" id="worker">${Buffer.from(code).toString('base64')}</script><script>${bootstrap}</script>`)
 const licenses=['zsign-wasm/LICENSE','node-forge/LICENSE','jszip/LICENSE.markdown','lucide-static/LICENSE','@fontsource-variable/nunito/LICENSE','pako/LICENSE','lie/license.md','immediate/LICENSE.txt','setimmediate/LICENSE.txt','readable-stream/LICENSE','core-util-is/LICENSE','isarray/README.md','inherits/LICENSE','safe-buffer/LICENSE','string_decoder/LICENSE','util-deprecate/LICENSE','process-nextick-args/license.md']
 fs.writeFileSync(site+'assets/licenses.txt',licenses.filter(f=>fs.existsSync(modules+f)).map(f=>f+'\n'+read(modules+f)).join('\n\n'))
-for(const [file,hash] of Object.entries({'Vortex-iOS-unsigned.ipa':'f5798e44c8d6ed29c3819fc8de117704aa02ebae540222e882d645fbaa2cc2d6','Vortex-Android.apk':'ce67d100a64b7ce763b486dd77e8f2d8a787182fb66a457501b287f0af71a415'})){
+for(const [file,hash] of Object.entries({'Vortex-iOS-unsigned.ipa':'f5f9ca67768c80a0bbc97c3257099cfeee3cb4e540dfe67c820cb2809576ab00','Vortex-Android.apk':'d57288b97d08d786ed8a2845c2b9634bd490a7d511361dc1cfbea0f16ecdc63b'})){
  const data=fs.readFileSync('../../'+file)
  if(createHash('sha256').update(data).digest('hex')!==hash)throw Error('Release hash mismatch')
  fs.writeFileSync(site+'assets/'+file,data)

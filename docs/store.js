@@ -1,9 +1,9 @@
 'use strict'
 const $=q=>document.querySelector(q)
-const version='1.0.0'
+const version='1.1.0'
 const apps={
- ios:{os:'iPhone',system:'iOS 16+',format:'IPA',size:'46 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'f5798e44c8d6ed29c3819fc8de117704aa02ebae540222e882d645fbaa2cc2d6',desc:'Мессенджер для iPhone. Подпись своим сертификатом.'},
- android:{os:'Android',system:'Android 8+',format:'APK',size:'641 КБ',file:'Vortex-Android.apk',hash:'ce67d100a64b7ce763b486dd77e8f2d8a787182fb66a457501b287f0af71a415',desc:'Мессенджер для Android. Готов к установке.'}
+ ios:{os:'iPhone',system:'iOS 16+',format:'IPA',size:'39 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'f5f9ca67768c80a0bbc97c3257099cfeee3cb4e540dfe67c820cb2809576ab00',desc:'Чаты, звонки и Vortexcoin. Нужна подпись для iPhone.'},
+ android:{os:'Android',system:'Android 8+',format:'APK',size:'641 КБ',file:'Vortex-Android.apk',hash:'d57288b97d08d786ed8a2845c2b9634bd490a7d511361dc1cfbea0f16ecdc63b',desc:'Чаты, звонки и Vortexcoin. Готов к установке.'}
 }
 const prefs={get(k){try{return localStorage.getItem('vxStore.'+k)}catch{}},set(k,v){try{localStorage.setItem('vxStore.'+k,v)}catch{}}}
 const esc=s=>String(s).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k])
@@ -166,7 +166,7 @@ async function previewProfile(){
 }
 $('#profile').addEventListener('change',previewProfile)
 async function getIPA(){
- const r=await fetch('assets/'+apps.ios.file)
+ const r=await fetch('assets/'+apps.ios.file+'?v=110',{cache:'no-store'})
  if(!r.ok)throw 'Не удалось загрузить Vortex.'
  const data=await r.arrayBuffer()
  const hex=[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(n=>n.toString(16).padStart(2,'0')).join('')
@@ -214,7 +214,7 @@ async function sign(){
   resetFields()
   if(!(signed.data instanceof Uint8Array)||!signed.data.length)throw 'Не удалось получить IPA.'
   outputURL=URL.createObjectURL(new Blob([signed.data],{type:'application/octet-stream'}))
-  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>'+esc(signed.bundleId)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.0.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
+  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>'+esc(signed.bundleId)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.1.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
   button.hidden=true
  }catch(e){$('#result').innerHTML='<p class="error">'+esc(typeof e==='string'?e:'Не удалось подписать IPA. Проверь подключение и файлы.')+'</p>'}
  finally{busy=false;controls.forEach(c=>c.disabled=false);button.textContent='Подписать IPA'}
@@ -222,7 +222,7 @@ async function sign(){
 function save(k){
  const a=document.createElement('a')
  a.download=apps[k].file
- a.href='assets/'+a.download
+ a.href='assets/'+a.download+'?v=110'
  document.body.append(a);a.click();a.remove()
  prefs.set(k,Date.now())
 }
