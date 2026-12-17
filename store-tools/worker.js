@@ -33,7 +33,7 @@ function identity(p12,password,certs){
   return {name:cert.subject.getField('CN')?.value || 'Сертификат iOS',der:Uint8Array.from(der,c=>c.charCodeAt(0))}
 }
 // zsign may return success and write CodeResources even if CMS generation failed.
-function checkSignature(bytes,der){
+function checkSignature(bytes,der,bundleId,appID){
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
   const le=p=>v.getUint32(p,true),be=p=>v.getUint32(p)
   if(le(0)!==0xfeedfacf || le(4)!==0x0100000c)throw 'Неверная архитектура приложения.'
@@ -42,17 +42,51 @@ function checkSignature(bytes,der){
     if(le(p)===0x1d){start=le(p+8);end=start+le(p+12);break}
   }
   if(!start||end>bytes.length||be(start)!==0xfade0cc0||start+be(start+4)>end)throw 'В приложении нет блока подписи.'
+  let codeMatches=false,entitlementsMatch=false,hasCMS=false
   for(let i=0;i<be(start+8)&&i<128;i++){
     const item=start+12+i*8
-    if(be(item)!==0x10000)continue
-    const slot=start+be(item+4),size=be(slot+4)
+    const type=be(item),slot=start+be(item+4),size=be(slot+4)
+    if(slot+size>end||size<8)throw 'Повреждён блок подписи.'
+    if(type===0 && be(slot)===0xfade0c02){
+      const p=slot+be(slot+20)
+      codeMatches=p+bundleId.length<slot+size && bytes[p+bundleId.length]===0 &&
+        new TextDecoder().decode(bytes.subarray(p,p+bundleId.length))===bundleId
+    }
+    if(type===5 && be(slot)===0xfade7171){
+      const xml=new TextDecoder().decode(bytes.subarray(slot+8,slot+size))
+      entitlementsMatch=xml.match(/<key>application-identifier<\/key>\s*<string>([^<]+)<\/string>/)?.[1]===appID
+    }
+    if(type!==0x10000)continue
     if(be(slot)!==0xfade0b01||size<128||slot+size>end)break
     const cms=bytes.subarray(slot+8,slot+size)
-    if(cms[0]===0x30 && cms.some((b,i)=>b===der[0] && der.every((x,j)=>cms[i+j]===x)))return
+    hasCMS=cms[0]===0x30 && cms.some((b,i)=>b===der[0] && der.every((x,j)=>cms[i+j]===x))
   }
-  throw 'Криптографическая подпись не создана. Проверь сертификат.'
+  if(!codeMatches||!entitlementsMatch)throw 'Идентификаторы приложения и подписи не совпадают.'
+  if(!hasCMS)throw 'Криптографическая подпись не создана. Проверь сертификат.'
 }
-async function sign({ipa,p12,password,profile,certs}){
+function signVortex(client,fs,base,password,plan){
+  const {prefix,pattern,team,bundleId}=plan
+  if(!/^[A-Za-z0-9]{10}$/.test(prefix)||team&&!/^[A-Za-z0-9]{10}$/.test(team)||
+     !/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*$/.test(bundleId)||
+     !(pattern===bundleId||pattern.endsWith('*')&&bundleId.startsWith(pattern.slice(0,-1))))
+    throw 'Профиль не разрешает выбранный ID.'
+  const appID=prefix+'.'+bundleId
+  // Vortex uses neither App Groups nor shared Keychain groups. Never copy other
+  // capabilities from the profile or put a wildcard in the app signature.
+  const plist='<?xml version="1.0" encoding="UTF-8"?>\n'+
+    '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'+
+    '<plist version="1.0"><dict><key>application-identifier</key><string>'+appID+'</string>'+
+    (team?'<key>com.apple.developer.team-identifier</key><string>'+team+'</string>':'')+
+    '</dict></plist>'
+  fs.writeFile('/vortex.plist',new TextEncoder().encode(plist))
+  client.signBundle(base,{pkeyFile:'/key.p12',certFile:'/cert.der',provFile:'/profile.mobileprovision',
+    entitlementsFile:'/vortex.plist',bundleId,password,forceSign:true})
+  const info=new TextDecoder().decode(fs.readFile(base+APP+'Info.plist'))
+  if(info.match(/<key>CFBundleIdentifier<\/key>\s*<string>([^<]+)<\/string>/)?.[1]!==bundleId)
+    throw 'Не удалось сохранить ID в Info.plist.'
+  return appID
+}
+async function sign({ipa,p12,password,profile,certs,plan}){
   const {name,der}=identity(p12,password,certs)
   const input=await JSZip.loadAsync(ipa)
   const client=await signing.ZsignWasmClient.create({moduleOptions:{print:()=>{},printErr:()=>{}}})
@@ -67,8 +101,8 @@ async function sign({ipa,p12,password,profile,certs}){
   fs.writeFile('/key.p12',p12)
   fs.writeFile('/cert.der',der)
   fs.writeFile('/profile.mobileprovision',profile)
-  client.signBundle('/work',{pkeyFile:'/key.p12',certFile:'/cert.der',provFile:'/profile.mobileprovision',password,forceSign:true})
-  checkSignature(fs.readFile(base+APP+'Vortex'),der)
+  const appID=signVortex(client,fs,base,password,plan)
+  checkSignature(fs.readFile(base+APP+'Vortex'),der,plan.bundleId,appID)
   const zip=new JSZip()
   function collect(dir){
     for(const n of fs.readdir(base+dir)){
@@ -82,7 +116,7 @@ async function sign({ipa,p12,password,profile,certs}){
   if(!zip.file(APP+'_CodeSignature/CodeResources')||!zip.file(APP+'embedded.mobileprovision'))
     throw 'Не удалось подписать приложение.'
   const data=await zip.generateAsync({type:'uint8array',platform:'UNIX',compression:'DEFLATE'})
-  return {data,name}
+  return {data,name,bundleId:plan.bundleId}
 }
 self.onmessage=async({data})=>{
   try{

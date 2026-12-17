@@ -74,6 +74,19 @@ label.row{position:relative;cursor:pointer}label.row:focus-within{outline:2px so
 .primary{min-height:50px;background:var(--accent);color:var(--ink);font-size:17px;width:100%;margin:16px 0 4px}
 .link{min-height:44px;color:var(--accent);justify-content:center;width:100%;font-weight:750}
 #picker{display:contents}#result{overflow-wrap:anywhere}
+#match{padding:15px 16px;background:var(--card);border-radius:6px;overflow-wrap:anywhere}
+#match .match-title{display:flex;align-items:center;font-size:15px;font-weight:800;gap:8px;color:var(--accent)}
+.light #match .match-title{color:#235584}
+#match .match-title svg{width:20px;height:20px}
+#match strong{display:block;font-size:16px;margin-top:8px}
+#match p{font-size:14px;color:var(--muted);margin:7px 0 0;line-height:1.4}
+#match .error{margin:0;padding:0;color:#fa909e}
+.light #match .error{color:#ae2144}
+#match label{display:flex;align-items:center;gap:11px;padding:12px;margin-top:12px;border-radius:16px;background:var(--sub);cursor:pointer;font-size:15px}
+#match input{accent-color:var(--blue);width:22px;height:22px;flex-shrink:0;margin:0;padding:0}
+#match label:focus-within{outline:2px solid var(--blue)}
+#name-profile,#name-p12{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bundle{overflow-wrap:anywhere}
 .error{color:#fa909e;font-size:15px;padding:10px}.light .error{color:#ae2144}
 .hero{gap:19px;padding:11px 5px 18px}.hero .art{width:86px}.hero .name{font-size:24px}
 #empty{text-align:center;padding:35px 12px}#empty p{color:var(--muted);margin-top:7px}

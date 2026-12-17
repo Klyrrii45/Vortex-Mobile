@@ -9,8 +9,8 @@
 <title>Vortex Store</title>
 <link rel="icon" href="assets/bag.svg">
 <link rel="manifest" href="store.webmanifest">
-<link rel="stylesheet" href="store.css">
-<script src="store.js" defer></script>
+<link rel="stylesheet" href="store.css?v=profile2">
+<script src="store.js?v=profile2" defer></script>
 </head>
 <body>
 <div class="shell">
@@ -24,16 +24,17 @@
 <main id="certificate" hidden>
  <h3>Подпись для iPhone</h3>
  <section class="panel">
-  <div class="intro"><strong>Vortex Chat</strong><small>chat.vortex.mobile · iOS 16+</small></div>
+  <div class="intro"><strong>Vortex Chat</strong><small>iOS 16+ · <span id="bundle">chat.vortex.mobile</span></small></div>
   <div id="picker"></div>
+  <div id="match" hidden aria-live="polite"></div>
   <div class="secret"><input type="password" id="password" placeholder="Пароль от .p12" aria-label="Пароль от .p12" autocomplete="off" maxlength="256" autocapitalize="off"><button data-op="eye" aria-label="Показать пароль"></button></div>
  </section>
- <p class="note">Выбери свой сертификат Apple WWDR G3 с ключом RSA и профиль для Vortex. В профиле должен быть разрешён твой iPhone.</p>
+ <p class="note">Нужны твой сертификат Apple WWDR G3 с ключом RSA и профиль, разрешающий установку Vortex на твой iPhone.</p>
  <div id="result" aria-live="polite"></div>
  <button class="primary" data-op="sign">Подписать IPA</button>
  <button class="link" data-op="clear">Очистить данные</button>
  <div class="privacy"><strong>Только на этом устройстве</strong><p>Подпись выполняется в браузере. Ключ, пароль и профиль не отправляются на сервер. После подписи поля очищаются. Подписанный IPA содержит твой профиль, не публикуй его.</p></div>
- <p class="note">Есть только ESign? Скачай исходный IPA в магазине и подпиши его в ESign своим сертификатом.</p>
+ <button class="link" data-op="save-ios">Скачать исходный IPA для ESign</button>
 </main>
 <main id="settings" hidden></main>
 <main id="downloads" hidden></main>

@@ -84,9 +84,33 @@ function resetResult(){
 function resetFields(){
  for(const id of ['#p12','#profile','#password'])$(id).value=''
  $('#password').type='password'
+ clearMatch()
  refreshPicker()
 }
 for(const el of [$('#p12'),$('#profile'),$('#password')])el.oninput=()=>{resetResult();refreshPicker()}
+const originalID='chat.vortex.mobile'
+let selection=0
+function clearMatch(){
+ selection++
+ $('#bundle').textContent=originalID
+ $('#match').replaceChildren()
+ $('#match').hidden=true
+}
+function checkProfileFile(b){
+ if(!/\.mobileprovision$/i.test(b.name)||!b.size||b.size>2097152)throw 'Нужен профиль .mobileprovision до 2 МБ.'
+}
+function planIdentifier(id){
+ const split=id?.indexOf('.')??-1
+ if(split<1)throw 'В профиле не найден App ID для iOS. Выбери другой файл .mobileprovision.'
+ const prefix=id.slice(0,split),pattern=id.slice(split+1)
+ const wildcard=pattern==='*'||pattern.endsWith('.*')
+ const base=wildcard?pattern.slice(0,-1):pattern
+ const bundleId=wildcard?(originalID.startsWith(base)?originalID:base+'vortexchat'):pattern
+ if(!/^[A-Za-z0-9]{10}$/.test(prefix)||bundleId.length>255||
+    !/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*$/.test(bundleId)||/^com\.apple(?:\.|$)/i.test(bundleId))
+   throw 'Недопустимый App ID. Нужен профиль для Vortex или совместимый профиль с *.'
+ return {prefix,pattern,bundleId,confirm:!wildcard&&bundleId!==originalID}
+}
 function parseProfile(bytes){
  const content=new TextDecoder().decode(bytes)
  const start=content.indexOf('<plist'),end=content.indexOf('</plist>',start)
@@ -97,14 +121,50 @@ function parseProfile(bytes){
  const expiry=Date.parse(field(root,'ExpirationDate')?.textContent)
  if(!Number.isFinite(expiry))throw 'Не удалось прочитать профиль.'
  if(expiry<=Date.now())throw 'Срок действия профиля истёк.'
- const id=field(field(root,'Entitlements'),'application-identifier')?.textContent
- const pattern=id?.slice(id.indexOf('.')+1)
- if(!pattern||!(pattern==='chat.vortex.mobile'||pattern.endsWith('*')&&'chat.vortex.mobile'.startsWith(pattern.slice(0,-1))))throw 'Профиль не подходит к chat.vortex.mobile.'
+ const entitlements=field(root,'Entitlements')
+ const plan=planIdentifier(field(entitlements,'application-identifier')?.textContent.trim())
+ const values=k=>[...field(root,k)?.children||[]].map(n=>n.textContent.trim())
+ const prefixes=values('ApplicationIdentifierPrefix')
+ const teams=values('TeamIdentifier')
+ const team=field(entitlements,'com.apple.developer.team-identifier')?.textContent.trim()||''
+ if(prefixes.length&&!prefixes.includes(plan.prefix)||!teams.length||team&&!teams.includes(team))
+   throw 'В профиле не совпадают данные разработчика. Выбери другой профиль iOS.'
+ if(values('Platform').length&&!values('Platform').includes('iOS'))throw 'Этот профиль предназначен для другой платформы. Выбери профиль iOS.'
  if(!field(root,'ProvisionedDevices')?.children.length && field(root,'ProvisionsAllDevices')?.tagName!=='true')throw 'Профиль не разрешает прямую установку на iPhone.'
  const certs=[...field(root,'DeveloperCertificates')?.children||[]].map(n=>n.textContent.replace(/\s/g,''))
  if(!certs.length)throw 'В профиле нет сертификатов.'
- return {expiry,certs}
+ return {expiry,certs,plan:{...plan,team}}
 }
+async function previewProfile(){
+ clearMatch()
+ resetResult()
+ refreshPicker()
+ const file=$('#profile').files[0],ticket=selection,box=$('#match')
+ if(!file)return
+ box.hidden=false
+ box.textContent='Проверяем профиль…'
+ try{
+  checkProfileFile(file)
+  const {plan,expiry}=parseProfile(new Uint8Array(await file.arrayBuffer()))
+  if(selection!==ticket)return
+  const {confirm,bundleId,pattern}=plan
+  const changed=bundleId!==originalID
+  $('#bundle').textContent=changed?'Исходный ID · '+originalID:originalID
+  const title=confirm?'В профиле указан другой ID':changed?'Подобран ID для Vortex':'ID соответствует профилю'
+  box.innerHTML='<div class="match-title">'+icon(confirm?'info':'circle-check')+title+'</div>'+
+   '<strong>'+esc(bundleId)+'</strong><small>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</small>'+
+   (confirm?'<p>Этот профиль разрешает только один ID. Если он принадлежит другому приложению, выбери другой профиль, чтобы не заменить его.</p>'+
+    '<label><input id="approve-id" type="checkbox">Этот ID выделен для моей сборки Vortex</label>':
+    changed?'<p>Профиль '+esc(pattern)+' разрешает этот ID. Изменится только скачиваемая копия. Она установится отдельно от версии с исходным ID.</p>':'')
+  if(confirm){
+   $('#approve-id').dataset.id=bundleId
+   $('#approve-id').onchange=resetResult
+  }
+ }catch(e){
+  if(selection===ticket)box.innerHTML='<p class="error">'+esc(typeof e==='string'?e:'Не удалось прочитать профиль.')+'</p>'
+ }
+}
+$('#profile').addEventListener('change',previewProfile)
 async function getIPA(){
  const r=await fetch('assets/'+apps.ios.file)
  if(!r.ok)throw 'Не удалось загрузить Vortex.'
@@ -126,7 +186,7 @@ function localSign(data){
   window.addEventListener('message',receive)
   job=()=>finish({error:'Подпись отменена.'})
   frame.onload=()=>frame.contentWindow?.postMessage(data,'*',[data.ipa.buffer,data.profile.buffer,data.p12.buffer])
-  frame.src='assets/signer.html'
+  frame.src='assets/signer.html?v=profile2'
   document.body.append(frame)
  })
 }
@@ -138,19 +198,23 @@ async function sign(){
  try{
   if(!a||!b)throw 'Выбери сертификат и профиль iOS.'
   if(!/\.(p12|pfx)$/i.test(a.name)||!a.size||a.size>524288)throw 'Нужен файл .p12 или .pfx размером до 512 КБ.'
-  if(!/\.mobileprovision$/i.test(b.name)||!b.size||b.size>2097152)throw 'Нужен профиль .mobileprovision до 2 МБ.'
+  checkProfileFile(b)
   busy=true;controls.forEach(c=>c.disabled=true);button.textContent='Подписываем…'
   const profile=new Uint8Array(await b.arrayBuffer())
-  const {expiry,certs}=parseProfile(profile)
+  const {expiry,certs,plan}=parseProfile(profile)
+  const approval=$('#approve-id')
+  if(plan.confirm&&(!approval?.checked||approval.dataset.id!==plan.bundleId))
+   throw 'Подтверди, что этот ID выделен для Vortex, или выбери другой профиль.'
   const ipa=await getIPA()
   const p12=new Uint8Array(await a.arrayBuffer())
   const password=$('#password').value
   $('#password').value=''
-  const signed=await localSign({ipa,profile,p12,password,certs})
+  const signed=await localSign({ipa,profile,p12,password,certs,plan})
+  if(signed.bundleId!==plan.bundleId)throw 'Не удалось подтвердить ID готового IPA. Обнови страницу.'
   resetFields()
   if(!(signed.data instanceof Uint8Array)||!signed.data.length)throw 'Не удалось получить IPA.'
   outputURL=URL.createObjectURL(new Blob([signed.data],{type:'application/octet-stream'}))
-  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.0.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
+  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>'+esc(signed.bundleId)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.0.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
   button.hidden=true
  }catch(e){$('#result').innerHTML='<p class="error">'+esc(typeof e==='string'?e:'Не удалось подписать IPA. Проверь подключение и файлы.')+'</p>'}
  finally{busy=false;controls.forEach(c=>c.disabled=false);button.textContent='Подписать IPA'}
@@ -202,5 +266,5 @@ document.addEventListener('click',e=>{
 })
 window.addEventListener('pagehide',()=>{job?.();resetFields();resetResult()})
 $('#searchbar input').oninput=catalog
-theme();catalog();nav('store')
+theme();catalog();nav(location.hash==='#certificate'?'certificate':'store')
 if(prefs.get('updates')==='true')check(true)
