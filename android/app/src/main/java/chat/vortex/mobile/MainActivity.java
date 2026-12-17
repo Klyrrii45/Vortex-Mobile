@@ -1,0 +1,216 @@
+package chat.vortex.mobile;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Base64;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.*;
+import android.widget.*;
+import java.io.OutputStream;
+import java.util.Arrays;
+import org.json.JSONObject;
+
+public final class MainActivity extends Activity {
+    private static final String ORIGIN = "https://95.170.96.49";
+    private static final int CHOOSE = 1, AUDIO = 2, SAVE = 3;
+    private WebView chat;
+    private LinearLayout offline;
+    private ProgressBar progress;
+    private ValueCallback<Uri[]> chooser;
+    private PermissionRequest microphone;
+    private byte[] download;
+
+    private static boolean trusted(Uri uri) {
+        return uri != null && "https".equals(uri.getScheme())
+                && "95.170.96.49".equals(uri.getHost()) && uri.getUserInfo() == null
+                && (uri.getPort() == -1 || uri.getPort() == 443);
+    }
+
+    @Override @SuppressLint("SetJavaScriptEnabled")
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.BLACK);
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            root.setOnApplyWindowInsetsListener((v, w) -> {
+                var i = w.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            });
+        }
+        chat = new WebView(this);
+        chat.setBackgroundColor(Color.BLACK);
+        root.addView(chat);
+        progress = new ProgressBar(this);
+        root.addView(progress, new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER));
+        offline = new LinearLayout(this);
+        offline.setOrientation(LinearLayout.VERTICAL);
+        offline.setGravity(Gravity.CENTER);
+        offline.setBackgroundColor(Color.BLACK);
+        TextView title = new TextView(this);
+        title.setText("Vortex\nНе удалось подключиться");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(20,20,20,40);
+        offline.addView(title);
+        Button retry = new Button(this);
+        retry.setText("Повторить");
+        retry.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        retry.setTextColor(Color.BLACK);
+        retry.setOnClickListener(v -> load());
+        offline.addView(retry);
+        root.addView(offline);
+        setContentView(root);
+        WebSettings settings = chat.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setSupportMultipleWindows(false);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(chat, false);
+        chat.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) {
+                if (!r.isForMainFrame()) return true;
+                Uri target = r.getUrl();
+                if (trusted(target)) return false;
+                if (r.hasGesture() && "https".equals(target.getScheme())) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW,target).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                    catch (android.content.ActivityNotFoundException e) { notice("Не найден браузер"); }
+                }
+                return true;
+            }
+            @Override public void onPageFinished(WebView w,String url) { progress.setVisibility(View.GONE); }
+            @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e) {
+                if (r.isForMainFrame()) showError();
+            }
+            @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e) {
+                if (r.isForMainFrame()) showError();
+            }
+        });
+        chat.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> cb,FileChooserParams params) {
+                if (chooser != null || !onServer()) return false;
+                chooser = cb;
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
+                String[] types = params.getAcceptTypes();
+                pick.setType(types.length == 1 && types[0].startsWith("image/") ? "image/*" : "*/*");
+                try { startActivityForResult(pick,CHOOSE); }
+                catch (android.content.ActivityNotFoundException e) { chooser = null; cb.onReceiveValue(null); }
+                return true;
+            }
+            @Override public void onPermissionRequest(PermissionRequest r) {
+                if (!trusted(r.getOrigin()) || !onServer() || microphone != null ||
+                    !Arrays.asList(r.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                    r.deny(); return;
+                }
+                microphone = r;
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)
+                    answerMic(true);
+                else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, AUDIO);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest r) {
+                if (microphone == r) microphone = null;
+            }
+        });
+        chat.setDownloadListener((url,ua,disposition,mime,size) -> saveBlob(url,disposition,mime));
+        if (Build.VERSION.SDK_INT >= 33)
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0,this::back);
+        load();
+    }
+
+    private boolean onServer() { return chat.getUrl()!=null && trusted(Uri.parse(chat.getUrl())); }
+    private void answerMic(boolean ok) {
+        PermissionRequest r=microphone;
+        microphone=null;
+        if (r==null) return;
+        if (ok && onServer()) r.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+        else r.deny();
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
+        super.onRequestPermissionsResult(code,names,results);
+        if (code==AUDIO) answerMic(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED);
+    }
+    private void saveBlob(String url,String disposition,String mime) {
+        if (!onServer() || download!=null || !url.startsWith("blob:"+ORIGIN+"/")) return;
+        WebMessagePort[] ports=chat.createWebMessageChannel();
+        ports[0].setWebMessageCallback(new WebMessagePort.WebMessageCallback() {
+            @Override public void onMessage(WebMessagePort port,WebMessage message) {
+                port.close();
+                String s=message.getData();
+                if(!onServer() || s==null || s.isEmpty() || s.length()>7100000 || download!=null) {
+                    notice("Не удалось сохранить файл"); return;
+                }
+                try {
+                    download=Base64.decode(s,Base64.DEFAULT);
+                    String name=URLUtil.guessFileName(url,disposition,mime);
+                    Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,name);
+                    startActivityForResult(save,SAVE);
+                } catch(RuntimeException e) { download=null; notice("Не удалось сохранить файл"); }
+            }
+        });
+        chat.evaluateJavascript("window.addEventListener('message',async e=>{const p=e.ports[0];if(!p)return;"
+            +"try{const blob=await (await fetch("+JSONObject.quote(url)+")).blob();"
+            +"if(blob.size>5242880)throw Error();const reader=new FileReader();"
+            +"reader.onload=()=>p.postMessage(reader.result.split(',')[1]);reader.onerror=()=>p.postMessage('');"
+            +"reader.readAsDataURL(blob)}catch{p.postMessage('')}},{once:true})",
+            v -> chat.postWebMessage(new WebMessage("save",new WebMessagePort[]{ports[1]}),Uri.parse(ORIGIN)));
+    }
+    @Override protected void onActivityResult(int code,int result,Intent intent) {
+        super.onActivityResult(code,result,intent);
+        Uri uri=result==RESULT_OK && intent!=null ? intent.getData() : null;
+        if (uri!=null && !"content".equals(uri.getScheme())) uri=null;
+        if (code==CHOOSE && chooser!=null) {
+            var callback=chooser;
+            chooser=null;
+            callback.onReceiveValue(uri!=null && onServer()? new Uri[]{uri} : null);
+        } else if (code==SAVE && download!=null) {
+            byte[] data=download;
+            download=null;
+            if(uri==null) return;
+            final Uri dest=uri;
+            new Thread(()->{
+                try(OutputStream stream=getContentResolver().openOutputStream(dest,"w")){
+                    if(stream==null)throw new java.io.IOException();
+                    stream.write(data);
+                }catch(Exception e){runOnUiThread(()->notice("Ошибка сохранения"));}
+            }).start();
+        }
+    }
+    private void notice(String text){Toast.makeText(this,text,Toast.LENGTH_SHORT).show();}
+    private void showError(){progress.setVisibility(View.GONE);offline.setVisibility(View.VISIBLE);}
+    private void load(){
+        offline.setVisibility(View.GONE);
+        progress.setVisibility(View.VISIBLE);
+        chat.loadUrl(ORIGIN+"/");
+    }
+    @Override public void onBackPressed(){back();}
+    private void back(){
+        chat.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true;}"
+            +"const b=document.querySelector('#app.open [data-do=back]');"
+            +"if(b&&b.getClientRects().length){b.click();return true;}return false})()",value->{
+                if(!"true".equals(value)) { if(chat.canGoBack())chat.goBack();else moveTaskToBack(true); }
+            });
+    }
+    @Override protected void onPause(){ chat.onPause();super.onPause(); }
+    @Override protected void onResume(){ super.onResume();chat.onResume(); }
+    @Override protected void onDestroy(){
+        if(chooser!=null)chooser.onReceiveValue(null);
+        answerMic(false);
+        ((FrameLayout)chat.getParent()).removeView(chat);
+        chat.destroy();
+        super.onDestroy();
+    }
+}
