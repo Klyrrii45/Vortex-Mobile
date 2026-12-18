@@ -1,9 +1,9 @@
 'use strict'
 const $=q=>document.querySelector(q)
-const version='1.2.0'
+const version='1.3.0'
 const apps={
- ios:{os:'iPhone',system:'iOS 16+',format:'IPA',size:'39 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'81a74a2d9f53fc6c71a152381aa7483b0f78fb92c528a540d1b3bd44e2d7357e',desc:'Видеозвонки в мини-окне и Vortexcoin. Нужна подпись для iPhone.'},
- android:{os:'Android',system:'Android 8+',format:'APK',size:'645 КБ',file:'Vortex-Android.apk',hash:'3da2830d300b759d5b228f5e5a9fd6dc58b3bb662089dd56fcf5867f76f7f868',desc:'Видеозвонки в мини-окне и Vortexcoin. Готов к установке.'}
+ ios:{version:'1.2.0',os:'iPhone',system:'iOS 16+',format:'IPA',size:'39 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'81a74a2d9f53fc6c71a152381aa7483b0f78fb92c528a540d1b3bd44e2d7357e',desc:'IPA для ESign. Уведомления — через Safari.'},
+ android:{version,os:'Android',system:'Android 8+',format:'APK',size:'649 КБ',file:'Vortex-Android.apk',hash:'8720bb481f227851da59af7ffb8b829e5520d247f8d884ec8610ba2ef2f17a27',desc:'Звонки и уведомления при закрытом приложении.'}
 }
 const prefs={get(k){try{return localStorage.getItem('vxStore.'+k)}catch{}},set(k,v){try{localStorage.setItem('vxStore.'+k,v)}catch{}}}
 const esc=s=>String(s).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k])
@@ -39,18 +39,19 @@ function nav(target){
 function catalog(){
  const query=$('#searchbar input').value.trim().toLowerCase()
  $('#catalog').innerHTML=Object.entries(apps).filter(([k,a])=>('vortex chat '+k+' '+a.os+' '+a.desc+' '+a.format+' '+a.system+' '+(k==='ios'?'айфон айос':'андроид')).toLowerCase().includes(query)).map(([k,a])=>
- '<article class="card"><button data-op="info-'+k+'" aria-label="Подробнее о Vortex Chat для '+a.os+'">'+art(k)+'</button><div><button class="name" data-op="info-'+k+'">Vortex Chat '+badge+'</button><small>'+a.system+' · '+a.size+'</small><p class="summary">'+a.desc+'</p><div class="meta"><span class="tag">'+version+'</span><button class="download" data-op="'+(k==='ios'?'info-ios':'save-android')+'">'+icon('download')+'Скачать '+a.format+'</button></div></div></article>').join('')
+ '<article class="card"><button data-op="info-'+k+'" aria-label="Подробнее о Vortex Chat для '+a.os+'">'+art(k)+'</button><div><button class="name" data-op="info-'+k+'">Vortex Chat '+badge+'</button><small>'+a.system+' · '+a.size+'</small><p class="summary">'+a.desc+'</p><div class="meta"><span class="tag">'+a.version+'</span><button class="download" data-op="'+(k==='ios'?'info-ios':'save-android')+'">'+icon('download')+'Скачать '+a.format+'</button></div></div></article>').join('')
  $('#empty').hidden=!!$('#catalog').children.length
  $('#support').innerHTML='<button class="banner" data-op="certificate"><span class="circle">'+icon('shield-check')+'</span><span>Сертификат iOS<small>Добавить файлы и подписать Vortex на устройстве</small></span>'+icon('chevron-right')+'</button>'
 }
 function details(){
  const a=apps[detail]
- $('#details').innerHTML='<div class="hero">'+art(detail)+'<div><div class="name">Vortex Chat '+badge+'</div><small>'+a.system+' · '+version+' · '+a.size+'</small></div></div><div class="panel">'+
+ $('#details').innerHTML='<div class="hero">'+art(detail)+'<div><div class="name">Vortex Chat '+badge+'</div><small>'+a.system+' · '+a.version+' · '+a.size+'</small></div></div><div class="panel">'+
  (detail==='ios'?row('certificate','Подписать IPA','Выбрать .p12 и .mobileprovision','badge-check'):'')+
  row('save-'+detail,'Скачать '+a.format,detail==='ios'?'Без подписи, для ESign':'Подписанный файл для Android','download')+
+ (detail==='ios'?row('alerts','Уведомления на iPhone','Установить через Safari на экран «Домой»','globe'):'')+
  row('web','Открыть веб-версию','Вход с тем же аккаунтом','globe')+'</div><h3>Как установить</h3><div class="privacy"><p>'+
- (detail==='ios'?'Для подписи на этом устройстве выбери свой сертификат и профиль iOS. Готовый IPA сохрани в «Файлы». Для установки открой его в совместимом установщике. Если сертификат уже есть в ESign, скачай исходный IPA, импортируй его в ESign и выбери подпись.':'Открой скачанный APK на телефоне и подтверди установку. Для обновлений используй подписанный APK из Vortex Store.')+
- '</p></div><h3>Версия '+version+'</h3><div class="panel">'+row('release','Релиз на GitHub','Klyrrii45 / Vortex-Mobile','external-link')+'</div>'
+ (detail==='ios'?'Для подписи на этом устройстве выбери свой сертификат и профиль iOS. Готовый IPA сохрани в «Файлы». Для установки открой его в совместимом установщике. Если сертификат уже есть в ESign, скачай исходный IPA, импортируй его в ESign и выбери подпись.':'Открой скачанный APK на телефоне и подтверди установку. В настройках Vortex открой «Уведомления и звонки» и включи доставку.')+
+ '</p></div><h3>Версия '+a.version+'</h3><div class="panel">'+row('release','Релиз на GitHub','Klyrrii45 / Vortex-Mobile','external-link')+'</div>'
 }
 function settings(){
  const light=prefs.get('light')==='true'
@@ -166,7 +167,7 @@ async function previewProfile(){
 }
 $('#profile').addEventListener('change',previewProfile)
 async function getIPA(){
- const r=await fetch('assets/'+apps.ios.file+'?v=120',{cache:'no-store'})
+ const r=await fetch('assets/'+apps.ios.file+'?v=130',{cache:'no-store'})
  if(!r.ok)throw 'Не удалось загрузить Vortex.'
  const data=await r.arrayBuffer()
  const hex=[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(n=>n.toString(16).padStart(2,'0')).join('')
@@ -222,7 +223,7 @@ async function sign(){
 function save(k){
  const a=document.createElement('a')
  a.download=apps[k].file
- a.href='assets/'+a.download+'?v=120'
+ a.href='assets/'+a.download+'?v=130'
  document.body.append(a);a.click();a.remove()
  prefs.set(k,Date.now())
 }
@@ -260,6 +261,7 @@ document.addEventListener('click',e=>{
  case 'updates':prefs.set('updates',prefs.get('updates')!=='true');settings();break
  case 'check':check(false);break
  case 'web':location.href='https://95.170.96.49/';break
+ case 'alerts':location.href='https://95.170.96.49/#alerts';break
  case 'release':location.href='https://github.com/Klyrrii45/Vortex-Mobile/releases';break
  case 'licenses':location.href='assets/licenses.txt';break
  }
