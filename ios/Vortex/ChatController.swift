@@ -5,6 +5,9 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private let home = URL(string: "https://95.170.96.49/")!
     private let web: WKWebView = {
         let config = WKWebViewConfiguration()
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            config.applicationNameForUserAgent = "VortexIOS/" + version
+        }
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []

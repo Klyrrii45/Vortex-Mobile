@@ -83,6 +83,10 @@ public final class MainActivity extends Activity {
         root.addView(offline);
         setContentView(root);
         WebSettings settings = chat.getSettings();
+        try {
+            String version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+            settings.setUserAgentString(settings.getUserAgentString()+" VortexAndroid/"+version);
+        } catch (PackageManager.NameNotFoundException ignored) {}
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
