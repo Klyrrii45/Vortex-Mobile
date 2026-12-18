@@ -10,12 +10,13 @@
 <link rel="icon" href="assets/bag.svg">
 <link rel="manifest" href="store.webmanifest">
 <link rel="stylesheet" href="store.css?v=profile2">
-<script src="store.js?v=130" defer></script>
+<script src="store.js?v=140" defer></script>
 </head>
 <body>
 <div class="shell">
 <header id="head"></header>
 <main id="store">
+ <button class="primary" id="updateStore" data-op="refresh" hidden>Обновить</button>
  <div id="searchbar" hidden><input type="search" placeholder="Найти приложение" aria-label="Поиск" maxlength="60" autocomplete="off"></div>
  <div id="catalog"></div>
  <section id="empty" hidden><h2>Ничего не найдено</h2><p>Попробуй «Vortex», «iPhone» или «Android».</p></section>

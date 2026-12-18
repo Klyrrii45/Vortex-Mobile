@@ -1,9 +1,9 @@
 'use strict'
 const $=q=>document.querySelector(q)
-const version='1.3.0'
+const version='1.4.0'
 const apps={
- ios:{version:'1.2.0',os:'iPhone',system:'iOS 16+',format:'IPA',size:'39 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'81a74a2d9f53fc6c71a152381aa7483b0f78fb92c528a540d1b3bd44e2d7357e',desc:'IPA для ESign. Уведомления — через Safari.'},
- android:{version,os:'Android',system:'Android 8+',format:'APK',size:'649 КБ',file:'Vortex-Android.apk',hash:'8720bb481f227851da59af7ffb8b829e5520d247f8d884ec8610ba2ef2f17a27',desc:'Звонки и уведомления при закрытом приложении.'}
+ ios:{version,os:'iPhone',system:'iOS 16+',format:'IPA',size:'40 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'e069cd0a2fdc561eb730f3b21f2a98d8a08f08ce8465a045a178c60487ee80d0',desc:'IPA для ESign. Уведомления — через Safari.'},
+ android:{version,os:'Android',system:'Android 8+',format:'APK',size:'649 КБ',file:'Vortex-Android.apk',hash:'8d6f492c9414471d97a3aa4fe51a21e05ef48dc3eeb5286d6b3df1c156719cb3',desc:'Звонки и уведомления при закрытом приложении.'}
 }
 const prefs={get(k){try{return localStorage.getItem('vxStore.'+k)}catch{}},set(k,v){try{localStorage.setItem('vxStore.'+k,v)}catch{}}}
 const esc=s=>String(s).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k])
@@ -57,7 +57,7 @@ function settings(){
  const light=prefs.get('light')==='true'
  $('#settings').innerHTML='<h3>Внешний вид</h3><div class="panel">'+toggle('theme','Светлая тема',light?'Включена':'Тёмное оформление','moon',light)+'</div><h3>Подпись</h3><div class="panel">'+
  row('certificate','Сертификат',outputURL?'IPA готов к скачиванию':selected?'Файлы выбраны':'Не выбран','badge-check')+'</div><h3>Обновления</h3><div class="panel">'+
- toggle('updates','Проверять при открытии','Покажем, если доступна новая версия','refresh-cw',prefs.get('updates')==='true')+
+ toggle('updates','Проверять обновления','При открытии и во время работы магазина','refresh-cw',prefs.get('updates')!=='false')+
  row('check','Проверить сейчас','Версия в каталоге · '+version,'refresh-cw')+'</div><h3>Хранилище</h3><div class="panel">'+
  row('downloads','Загрузки','История на этом устройстве','hard-drive')+row('erase','Очистить историю','Скачанные файлы останутся на устройстве','trash-2')+'</div><h3>О магазине</h3><div class="panel">'+row('release','Vortex Mobile','Исходный код и релизы','external-link')+row('licenses','Лицензии','Шрифты, иконки и библиотеки','info')+'</div>'
 }
@@ -167,7 +167,7 @@ async function previewProfile(){
 }
 $('#profile').addEventListener('change',previewProfile)
 async function getIPA(){
- const r=await fetch('assets/'+apps.ios.file+'?v=130',{cache:'no-store'})
+ const r=await fetch('assets/'+apps.ios.file+'?v=140',{cache:'no-store'})
  if(!r.ok)throw 'Не удалось загрузить Vortex.'
  const data=await r.arrayBuffer()
  const hex=[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(n=>n.toString(16).padStart(2,'0')).join('')
@@ -215,7 +215,7 @@ async function sign(){
   resetFields()
   if(!(signed.data instanceof Uint8Array)||!signed.data.length)throw 'Не удалось получить IPA.'
   outputURL=URL.createObjectURL(new Blob([signed.data],{type:'application/octet-stream'}))
-  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>'+esc(signed.bundleId)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.2.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
+  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>'+esc(signed.bundleId)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.4.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
   button.hidden=true
  }catch(e){$('#result').innerHTML='<p class="error">'+esc(typeof e==='string'?e:'Не удалось подписать IPA. Проверь подключение и файлы.')+'</p>'}
  finally{busy=false;controls.forEach(c=>c.disabled=false);button.textContent='Подписать IPA'}
@@ -223,16 +223,26 @@ async function sign(){
 function save(k){
  const a=document.createElement('a')
  a.download=apps[k].file
- a.href='assets/'+a.download+'?v=130'
+ a.href='assets/'+a.download+'?v=140'
  document.body.append(a);a.click();a.remove()
  prefs.set(k,Date.now())
 }
+let nextVersion=''
 async function check(silent){
  try{
-  const response=await fetch('version.json',{cache:'no-store'})
+  const response=await fetch('version.json',{cache:'no-store',signal:AbortSignal.timeout(7000)})
+  if(!response.ok)throw Error()
   const info=await response.json()
-  if(info.version!==version)toast('Доступна новая версия. Обнови страницу.')
-  else if(!silent)toast('У тебя последняя версия каталога')
+  if(typeof info.version!=='string'||!/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(info.version))throw Error()
+  const parts=version.split('.').map(Number),latest=info.version.split('.').map(Number)
+  const first=latest.findIndex((part,i)=>part!==parts[i])
+  nextVersion=first>=0&&latest[first]>parts[first]?info.version:''
+  $('#updateStore').hidden=!nextVersion
+  if(nextVersion)$('#updateStore').textContent='Обновить · Vortex Store '+nextVersion
+  if(!silent){
+   if(nextVersion)nav('store')
+   else toast('У тебя последняя версия каталога')
+  }
  }catch{if(!silent)toast('Не удалось проверить обновления')}
 }
 document.addEventListener('click',e=>{
@@ -258,7 +268,11 @@ document.addEventListener('click',e=>{
  case 'clear':resetFields();resetResult();toast('Данные подписи очищены');break
  case 'erase':for(const id of ['signed','ios','android'])prefs.set(id,'');toast('История очищена');break
  case 'theme':prefs.set('light',prefs.get('light')!=='true');theme();settings();break
- case 'updates':prefs.set('updates',prefs.get('updates')!=='true');settings();break
+ case 'updates':prefs.set('updates',prefs.get('updates')==='false');settings();checkVisible();break
+ case 'refresh':
+  if(busy||selected||outputURL)return toast('Сначала сохрани IPA и очисти данные подписи')
+  if(nextVersion)location.replace('?v='+nextVersion.replaceAll('.',''))
+  break
  case 'check':check(false);break
  case 'web':location.href='https://95.170.96.49/';break
  case 'alerts':location.href='https://95.170.96.49/#alerts';break
@@ -268,5 +282,13 @@ document.addEventListener('click',e=>{
 })
 window.addEventListener('pagehide',()=>{job?.();resetFields();resetResult()})
 $('#searchbar input').oninput=catalog
-theme();catalog();nav(location.hash==='#certificate'?'certificate':'store')
-if(prefs.get('updates')==='true')check(true)
+theme();catalog()
+const updateTarget=location.hash.slice(1).match(/^update-(ios|android)$/)
+if(updateTarget)detail=updateTarget[1]
+nav(updateTarget?'details':location.hash==='#certificate'?'certificate':'store')
+function checkVisible(){
+ if(!document.hidden&&prefs.get('updates')!=='false')check(true)
+}
+checkVisible()
+document.addEventListener('visibilitychange',checkVisible)
+setInterval(checkVisible,180000)
