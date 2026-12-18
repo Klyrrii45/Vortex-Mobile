@@ -8,6 +8,7 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
             config.applicationNameForUserAgent = "VortexIOS/" + version
         }
+        config.userContentController.addScriptMessageHandler(IconPicker(), contentWorld: .page, name: "vortexIcons")
         config.allowsInlineMediaPlayback = true
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
@@ -176,6 +177,34 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if let file = files.removeValue(forKey: ObjectIdentifier(download)) {
             try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+    }
+}
+
+// Only a top-level page on the configured Vortex server may pick a bundled icon.
+private final class IconPicker: NSObject, WKScriptMessageHandlerWithReply {
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage,
+                               replyHandler: @escaping (Any?, String?) -> Void) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, origin.protocol == "https",
+              origin.host == "95.170.96.49", origin.port == 0 || origin.port == 443,
+              let name = message.body as? String,
+              ["classic","night","lake","mint","aurora","gold","prism"].contains(name),
+              UIApplication.shared.supportsAlternateIcons else {
+            replyHandler(nil, "Icon unavailable")
+            return
+        }
+        let target: String? = name == "classic" ? nil : "VX" + name
+        if UIApplication.shared.alternateIconName == target {
+            replyHandler(name, nil)
+            return
+        }
+        UIApplication.shared.setAlternateIconName(target) { error in
+            DispatchQueue.main.async {
+                if error != nil { replyHandler(nil, "Icon unavailable") }
+                else { replyHandler(name, nil) }
+            }
         }
     }
 }

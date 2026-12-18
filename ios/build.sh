@@ -24,6 +24,9 @@ test "$(plutil -extract CFBundleExecutable raw -o - "$app/Info.plist")" = Vortex
 plutil -extract CFBundleShortVersionString raw -o - "$app/Info.plist"
 plutil -extract MinimumOSVersion raw -o - "$app/Info.plist"
 test -s "$app/Assets.car"
+for key in VXnight VXlake VXmint VXaurora VXgold VXprism; do
+  plutil -extract "CFBundleIcons.CFBundleAlternateIcons.$key" xml1 -o - "$app/Info.plist" >/dev/null
+done
 plutil -extract CFBundleIcons xml1 -o - "$app/Info.plist" >/dev/null
 plutil -extract NSCameraUsageDescription raw -o - "$app/Info.plist" >/dev/null
 plutil -extract NSPhotoLibraryUsageDescription raw -o - "$app/Info.plist" >/dev/null

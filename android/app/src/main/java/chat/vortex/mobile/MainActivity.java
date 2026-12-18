@@ -5,6 +5,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
 import android.content.Intent;
+import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -32,6 +33,7 @@ public final class MainActivity extends Activity {
     private PermissionRequest capture;
     private boolean asking;
     private byte[] download;
+    private WebMessagePort iconPort;
     private WebMessagePort callPort;
     private boolean videoConnected;
     private boolean miniWindow;
@@ -113,6 +115,7 @@ public final class MainActivity extends Activity {
                 progress.setVisibility(View.GONE);
                 if (onServer() && trusted(Uri.parse(url)) && callPort==null) connectPort();
                 if (onServer() && trusted(Uri.parse(url)) && alerts==null) connectAlerts();
+                if (onServer() && trusted(Uri.parse(url)) && iconPort==null) connectIcons();
             }
             @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e) {
                 if (r.isForMainFrame()) showError();
@@ -179,6 +182,7 @@ public final class MainActivity extends Activity {
         chat.postWebMessage(new WebMessage("vortex-pip",new WebMessagePort[]{pair[1]}),Uri.parse(ORIGIN));
     }
     private void disconnectPort(){
+        if (iconPort!=null) {iconPort.close();iconPort=null;}
         if (alerts!=null) {alerts.close();alerts=null;}
         if (callPort!=null) {callPort.close();callPort=null;}
         if (videoConnected) setVideoConnected(false);
@@ -207,6 +211,33 @@ public final class MainActivity extends Activity {
                 .put("enabled",Alerts.enabled(this)).put("uid",prefs.getString("uid","")).toString()));
             if(pendingAlert!=null){alerts.postMessage(new WebMessage(pendingAlert));pendingAlert=null;}
         }catch(IllegalStateException|org.json.JSONException ignored){}
+    }
+    private static final String[] ICONS={"classic","night","lake","mint","aurora","gold","prism"};
+    private ComponentName launcher(String name){
+        return new ComponentName(this,getPackageName()+".VX"+name);
+    }
+    private void connectIcons(){
+        WebMessagePort[] pair=chat.createWebMessageChannel();
+        iconPort=pair[0];
+        iconPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
+            @Override public void onMessage(WebMessagePort port,WebMessage message){
+                if(port!=iconPort || isFinishing() || !onServer())return;
+                String name=message.getData();
+                if(!Arrays.asList(ICONS).contains(name))return;
+                PackageManager pm=getPackageManager();
+                try{
+                    // Always enable the chosen launcher before hiding the previous one.
+                    pm.setComponentEnabledSetting(launcher(name),PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP);
+                    for(String key:ICONS)if(!key.equals(name)){
+                        pm.setComponentEnabledSetting(launcher(key),PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+                    }
+                    port.postMessage(new WebMessage(name));
+                }catch(RuntimeException e){
+                    if(port==iconPort)port.postMessage(new WebMessage("error"));
+                }
+            }
+        });
+        chat.postWebMessage(new WebMessage("vortex-icons",new WebMessagePort[]{pair[1]}),Uri.parse(ORIGIN));
     }
     private void connectAlerts(){
         WebMessagePort[] pair=chat.createWebMessageChannel();
