@@ -1,9 +1,9 @@
 'use strict'
 const $=q=>document.querySelector(q)
-const version='1.4.0'
+const version='1.5.0'
 const apps={
- ios:{version,os:'iPhone',system:'iOS 16+',format:'IPA',size:'40 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'e069cd0a2fdc561eb730f3b21f2a98d8a08f08ce8465a045a178c60487ee80d0',desc:'IPA для ESign. Уведомления — через Safari.'},
- android:{version,os:'Android',system:'Android 8+',format:'APK',size:'649 КБ',file:'Vortex-Android.apk',hash:'8d6f492c9414471d97a3aa4fe51a21e05ef48dc3eeb5286d6b3df1c156719cb3',desc:'Звонки и уведомления при закрытом приложении.'}
+ ios:{version,os:'iPhone',system:'iOS 16+',format:'IPA',size:'1996 КБ',file:'Vortex-iOS-unsigned.ipa',hash:'16f77b760634aef3032f4a5e88608dfdd8aaaf118af62237e368475c33ecef03',desc:'IPA для ESign. Уведомления — через Safari.'},
+ android:{version,os:'Android',system:'Android 8+',format:'APK',size:'983 КБ',file:'Vortex-Android.apk',hash:'8f7b1b5a18c647a120060bde464c8362c610f84e846e4e2e1664bef8c0044b21',desc:'Звонки и уведомления при закрытом приложении.'}
 }
 const prefs={get(k){try{return localStorage.getItem('vxStore.'+k)}catch{}},set(k,v){try{localStorage.setItem('vxStore.'+k,v)}catch{}}}
 const esc=s=>String(s).replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[k])
@@ -167,7 +167,7 @@ async function previewProfile(){
 }
 $('#profile').addEventListener('change',previewProfile)
 async function getIPA(){
- const r=await fetch('assets/'+apps.ios.file+'?v=140',{cache:'no-store'})
+ const r=await fetch('assets/'+apps.ios.file+'?v=150',{cache:'no-store'})
  if(!r.ok)throw 'Не удалось загрузить Vortex.'
  const data=await r.arrayBuffer()
  const hex=[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(n=>n.toString(16).padStart(2,'0')).join('')
@@ -215,7 +215,7 @@ async function sign(){
   resetFields()
   if(!(signed.data instanceof Uint8Array)||!signed.data.length)throw 'Не удалось получить IPA.'
   outputURL=URL.createObjectURL(new Blob([signed.data],{type:'application/octet-stream'}))
-  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>'+esc(signed.bundleId)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.4.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
+  $('#result').innerHTML='<div class="privacy"><strong>IPA подписан</strong><p>'+esc(signed.name)+'<br>'+esc(signed.bundleId)+'<br>Профиль до '+new Date(expiry).toLocaleDateString('ru-RU')+'</p><p>Окончательную проверку сертификата и устройства выполняет iOS.</p></div><a class="primary" data-op="signed" download="Vortex-1.5.0.ipa" href="'+outputURL+'">Скачать подписанный IPA</a>'
   button.hidden=true
  }catch(e){$('#result').innerHTML='<p class="error">'+esc(typeof e==='string'?e:'Не удалось подписать IPA. Проверь подключение и файлы.')+'</p>'}
  finally{busy=false;controls.forEach(c=>c.disabled=false);button.textContent='Подписать IPA'}
@@ -223,7 +223,7 @@ async function sign(){
 function save(k){
  const a=document.createElement('a')
  a.download=apps[k].file
- a.href='assets/'+a.download+'?v=140'
+ a.href='assets/'+a.download+'?v=150'
  document.body.append(a);a.click();a.remove()
  prefs.set(k,Date.now())
 }
