@@ -19,7 +19,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = .dark
-        window.rootViewController = ChatController()
+        if #available(iOS 26.0, *) {
+            window.rootViewController = ChatController(nativeTabs: true)
+        } else {
+            window.rootViewController = ChatController()
+        }
         self.window = window
         window.makeKeyAndVisible()
     }

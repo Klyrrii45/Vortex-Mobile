@@ -1,10 +1,41 @@
 import UIKit
 import WebKit
 
+/// What the page reports about its bottom menu.
+struct TabState {
+    var tab: String
+    var count: Int
+    var shown: Bool
+    var dark: Bool
+}
+
 final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private let home = URL(string: "https://95.170.96.49/")!
-    private let web: WKWebView = {
+    /// On iOS 26 the system tab bar replaces the page's own menu and the page runs edge to edge under it.
+    let nativeTabs: Bool
+    var onTabs: ((TabState) -> Void)?
+    private var glass: AnyObject?
+
+    init(nativeTabs: Bool = false) {
+        self.nativeTabs = nativeTabs
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not used") }
+
+    /// Opens a tab of the page, as if its own menu was tapped.
+    func choose(_ tab: String) {
+        guard ["contacts", "profile", "chats", "settings", "search"].contains(tab) else { return }
+        web.evaluateJavaScript("window.vortexTab && window.vortexTab('\(tab)')", completionHandler: nil)
+    }
+
+    private lazy var web: WKWebView = {
         let config = WKWebViewConfiguration()
+        if nativeTabs {
+            config.userContentController.addUserScript(WKUserScript(
+                source: "window.vortexNativeTabs = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            config.userContentController.add(TabRelay(owner: self), contentWorld: .page, name: "vortexTabs")
+        }
         if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
             config.applicationNameForUserAgent = "VortexIOS/" + version
         }
@@ -68,6 +99,11 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
             offline.centerXAnchor.constraint(equalTo: area.centerXAnchor),
             offline.centerYAnchor.constraint(equalTo: area.centerYAnchor)
         ])
+        if nativeTabs, #available(iOS 26.0, *) {
+            let tabs = GlassTabs(in: self)
+            glass = tabs
+            onTabs = { tabs.apply($0) }
+        }
         loadChat()
     }
 
@@ -206,5 +242,22 @@ private final class IconPicker: NSObject, WKScriptMessageHandlerWithReply {
                 else { replyHandler(name, nil) }
             }
         }
+    }
+}
+
+// Only the top-level Vortex page may move the system tab bar.
+private final class TabRelay: NSObject, WKScriptMessageHandler {
+    weak var owner: ChatController?
+    init(owner: ChatController) { self.owner = owner }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        let origin = message.frameInfo.securityOrigin
+        guard message.frameInfo.isMainFrame, origin.protocol == "https",
+              origin.host == "95.170.96.49", origin.port == 0 || origin.port == 443,
+              let body = message.body as? [String: Any],
+              let tab = body["tab"] as? String else { return }
+        let state = TabState(tab: tab, count: (body["count"] as? NSNumber)?.intValue ?? 0,
+                             shown: body["shown"] as? Bool ?? true, dark: body["dark"] as? Bool ?? true)
+        owner?.onTabs?(state)
     }
 }
