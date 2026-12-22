@@ -90,8 +90,10 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
         }
         let area = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            web.topAnchor.constraint(equalTo: area.topAnchor),
-            web.bottomAnchor.constraint(equalTo: area.bottomAnchor),
+            // With the system menu the page fills the whole screen and keeps clear of the notch
+            // and the home bar itself (env(safe-area-inset-*)), as Telegram does.
+            web.topAnchor.constraint(equalTo: nativeTabs ? view.topAnchor : area.topAnchor),
+            web.bottomAnchor.constraint(equalTo: nativeTabs ? view.bottomAnchor : area.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: area.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: area.trailingAnchor),
             progress.centerXAnchor.constraint(equalTo: area.centerXAnchor),
@@ -108,6 +110,7 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
     }
 
     @objc private func loadChat() {
+        onTabs?(TabState(tab: "chats", count: 0, shown: false, dark: true))
         offline.isHidden = true
         web.isHidden = false
         progress.startAnimating()
@@ -117,6 +120,7 @@ final class ChatController: UIViewController, WKNavigationDelegate, WKUIDelegate
     private func failed(_ error: Error? = nil) {
         if let error, (error as NSError).code == NSURLErrorCancelled { return }
         progress.stopAnimating()
+        onTabs?(TabState(tab: "chats", count: 0, shown: false, dark: true))
         web.isHidden = true
         offline.isHidden = false
     }
