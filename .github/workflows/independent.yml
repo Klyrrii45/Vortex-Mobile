@@ -1,0 +1,26 @@
+name: VortexChat Independent
+on:
+  push:
+    branches: [vortex/independent-ios]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned iPhone app
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          which xcodegen || brew install xcodegen
+          xcodegen generate --spec independent.yml
+          xcodebuild -quiet -project VortexChat.xcodeproj -scheme VortexChat -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/VortexChat.app Payload/
+          zip -qry VortexChat.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VortexChat-unsigned
+          path: ios/VortexChat.ipa
