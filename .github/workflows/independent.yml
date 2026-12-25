@@ -14,6 +14,7 @@ jobs:
         working-directory: ios
         run: |
           set -euo pipefail
+          export HOMEBREW_NO_AUTO_UPDATE=1
           which xcodegen || brew install xcodegen
           xcodegen generate --spec independent.yml
           xcodebuild -quiet -project VortexChat.xcodeproj -scheme VortexChat -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build

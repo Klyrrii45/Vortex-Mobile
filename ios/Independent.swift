@@ -38,8 +38,12 @@ let names=["Сатурн","Мишка","Аврора","Дракон","Сапфи
 let prices=[75,100,150,200,250,500]
 @MainActor final class Store:ObservableObject{
  @Published var me:Person?
- @Published var rooms=[Room](), messages=[Msg](), gifts=[Gift](), users=[Person]()
- @Published var notice="", closed=false
+ @Published var rooms=[Room]()
+ @Published var messages=[Msg]()
+ @Published var gifts=[Gift]()
+ @Published var users=[Person]()
+ @Published var notice=""
+ @Published var closed=false
  var active=0
  let base="https://chat.95-170-96-49.sslip.io"
  @discardableResult func call(_ path:String,_ data:[String:Any]=[:]) async ->ResultData? {
@@ -83,7 +87,11 @@ struct Portrait:View{
 struct Root:View{
  @EnvironmentObject var s:Store
  @Environment(\.scenePhase) var phase
- @State var tab=2, nick="", password="", name="", register=false
+ @State var tab=2
+ @State var nick=""
+ @State var password=""
+ @State var name=""
+ @State var register=false
  @State var path=[Int]()
  let labels=["Контакты","Группы","Чаты","Настройки"]
  let icons=["person.crop.circle.fill","person.3.fill","bubble.left.and.bubble.right.fill","gearshape.fill"]
@@ -135,7 +143,11 @@ struct Inbox:View{
  @EnvironmentObject var s:Store
  @Binding var path:[Int]
  let tab:Int
- @State var q="",found=[Person](),channels=[Room](),newTitle="",mode=""
+ @State var q=""
+ @State var found=[Person]()
+ @State var channels=[Room]()
+ @State var newTitle=""
+ @State var mode=""
  @State var creating=false
  func open(_ action:String,_ fields:[String:Any]){
  Task{if let id=await s.call(action,fields)?.id{q="";await s.refresh();path.append(id)}}
@@ -168,7 +180,8 @@ struct Inbox:View{
 struct Chat:View{
  @EnvironmentObject var s:Store
  let room:Room
- @State var text="",profile=false
+ @State var text=""
+ @State var profile=false
  var body:some View{
  VStack{
  ScrollViewReader{proxy in
@@ -200,8 +213,12 @@ struct Chat:View{
 struct Profile:View{
  @EnvironmentObject var s:Store
  let user:Person
- @State var expanded=false,selection:Gift?,store=false,tab=0
- @State var photos=[PhotosPickerItem](),images=[UIImage]()
+ @State var expanded=false
+ @State var selection:Gift?
+ @State var store=false
+ @State var tab=0
+ @State var photos=[PhotosPickerItem]()
+ @State var images=[UIImage]()
  var own:Bool{user.id==s.me?.id}
  var body:some View{
  ScrollView{
@@ -266,7 +283,9 @@ struct Profile:View{
 struct Shop:View{
  @EnvironmentObject var s:Store
  let user:Person
- @State var choice=0,confirm=false,busy=false
+ @State var choice=0
+ @State var confirm=false
+ @State var busy=false
  @Environment(\.dismiss) var dismiss
  var body:some View{
  NavigationStack{
@@ -282,7 +301,10 @@ struct Shop:View{
 }
 struct Admin:View{
  @EnvironmentObject var s:Store
- @State var q="",amount="",target=0,adjust=false
+ @State var q=""
+ @State var amount=""
+ @State var target=0
+ @State var adjust=false
  var body:some View{
  List{
  Button(s.closed ? "Открыть регистрацию":"Закрыть регистрацию"){Task{await s.admin("registration")}}
