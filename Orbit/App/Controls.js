@@ -5,7 +5,7 @@
  document.head.append(sheet)
  const native=window.orbitGlass===true,ids=new WeakMap()
  let last='',seq=0,pressed=null,raf=0
- const icons={backBtn:'chevron.left',newChatBtn:'plus',newChatHeaderBtn:'square.and.pencil',fabNewChatBtn:'plus',fxSearchBtn:'magnifyingglass',voiceCallBtn:'phone.fill',videoCallBtn:'video.fill',chatInfoBtn:'info.circle',emojiBtn:'face.smiling',stickerBtn:'face.smiling',attachBtn:'paperclip',declineCallBtn:'phone.down.fill',acceptCallBtn:'phone.fill',endCallBtn:'phone.down.fill'}
+ const icons={voiceBtn:'mic.fill',sendButton:'arrow.up',backBtn:'chevron.left',newChatBtn:'plus',newChatHeaderBtn:'square.and.pencil',fabNewChatBtn:'plus',fxSearchBtn:'magnifyingglass',voiceCallBtn:'phone.fill',videoCallBtn:'video.fill',chatInfoBtn:'info.circle',emojiBtn:'face.smiling',stickerBtn:'face.smiling',attachBtn:'paperclip',declineCallBtn:'phone.down.fill',acceptCallBtn:'phone.fill',endCallBtn:'phone.down.fill'}
  function render(){
   raf=0
   const nav=document.getElementById('tgNav')
@@ -17,13 +17,13 @@
    if(!b.offsetWidth||controls.length>=60)continue
    const r=b.getBoundingClientRect()
    if(r.width<28||r.height<27||r.height>68||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth+1)continue
-   const symbol=icons[b.id]||''
+   const symbol=icons[b.id]||(b.matches('.modal-close,.close-btn')?'xmark':'')
    const title=symbol?'':b.textContent.trim()
    if(!symbol&&(!title||b.childElementCount||title.length>32||title.length*7>r.width-4))continue
    if(!b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))continue
    if(!ids.has(b))ids.set(b,++seq)
    live.add(b)
-   const kind=/^(declineCall|endCall|settingsDelete)Btn$/.test(b.id)?'danger':b.id==='acceptCallBtn'?'accept':b.matches('[type=submit],.btn-primary,.ob-btn')?'primary':'plain'
+   const kind=/^(declineCall|endCall|settingsDelete)Btn$/.test(b.id)?'danger':b.id==='acceptCallBtn'?'accept':b.matches('#sendButton,[type=submit],.btn-primary,.ob-btn')?'primary':'plain'
    controls.push({key:ids.get(b),x:r.x,y:r.y,w:r.width,h:r.height,title,symbol,kind,disabled:b.disabled,pressed:pressed===b})
   }
   const state=JSON.stringify({bar,tab,badge:nb?.offsetWidth?parseInt(nb.textContent)||0:0,controls,width:innerWidth})
