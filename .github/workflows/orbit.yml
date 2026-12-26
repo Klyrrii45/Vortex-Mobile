@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   iphone:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,12 @@ jobs:
           set -eo pipefail
           xcodebuild -version
           export HOMEBREW_NO_AUTO_UPDATE=1
-          which xcodegen || brew install xcodegen
+          if ! command -v xcodegen; then
+            curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip
+            echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+            unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+            export PATH="$RUNNER_TEMP/xcodegen/bin:$PATH"
+          fi
           xcodegen generate
           xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
           mkdir Payload
