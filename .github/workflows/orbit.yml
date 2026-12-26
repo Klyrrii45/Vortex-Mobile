@@ -1,0 +1,31 @@
+name: Orbit iPhone
+on:
+  push:
+    branches: [orbit/ios-glass]
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and package Orbit
+        working-directory: Orbit
+        run: |
+          set -eo pipefail
+          xcodebuild -version
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          which xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Orbit.app Payload/
+          test -f Payload/Orbit.app/Controls.js
+          plutil -lint Payload/Orbit.app/Info.plist
+          zip -qry Orbit-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-iPhone
+          path: Orbit/Orbit-unsigned.ipa
+          if-no-files-found: error
