@@ -1,25 +1,17 @@
 import UIKit
 import WebKit
 
-final class WebScreen: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class WebScreen: NSObject, WKNavigationDelegate, WKUIDelegate {
     static let home = URL(string: "https://vortexchat.95-170-96-49.sslip.io/")!
     let view: WKWebView
-    var onState: ((PageState) -> Void)?
     weak var presenter: UIViewController?
 
     override init() {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
-        if let file = Bundle.main.url(forResource:"Controls",withExtension:"js"),
-           let code = try? String(contentsOf:file,encoding:.utf8) {
-            let flag: String
-            if #available(iOS 26.0, *) { flag = "true" } else { flag = "false" }
-            config.userContentController.addUserScript(WKUserScript(source:"window.orbitGlass=" + flag + ";\n" + code, injectionTime:.atDocumentEnd, forMainFrameOnly:true))
-        }
         config.mediaTypesRequiringUserActionForPlayback = []
         view = WKWebView(frame: .zero, configuration: config)
         super.init()
-        config.userContentController.add(WeakHandler(self), name: "vortex")
         view.navigationDelegate = self
         view.uiDelegate = self
         view.isOpaque = false
@@ -35,25 +27,9 @@ final class WebScreen: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMes
         view.load(URLRequest(url: Self.home))
     }
 
-    /// Команда странице. Значения передаются аргументами, а не вставляются в текст кода.
-    func send(_ action: String, _ value: String = "") {
-        view.callAsyncJavaScript("window.vcNative?.(action, value)",
-                                 arguments: ["action": action, "value": value],
-                                 in: nil, in: .page, completionHandler: nil)
-    }
-
     private func isHome(_ origin: WKSecurityOrigin) -> Bool {
         origin.protocol == "https" && origin.host == Self.home.host
     }
-
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, isHome(message.frameInfo.securityOrigin),
-              let text = message.body as? String, let data = text.data(using: .utf8),
-              let state = try? JSONDecoder().decode(PageState.self, from: data) else { return }
-        onState?(state)
-    }
-
-    // MARK: Переходы
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
@@ -124,13 +100,3 @@ final class WebScreen: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMes
         decisionHandler(isHome(origin) && frame.isMainFrame ? .grant : .deny)
     }
 }
-
-/// Не даёт WebKit удерживать экран в памяти.
-private final class WeakHandler: NSObject, WKScriptMessageHandler {
-    weak var target: WKScriptMessageHandler?
-    init(_ target: WKScriptMessageHandler) { self.target = target }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        target?.userContentController(controller, didReceive: message)
-    }
-}
-

@@ -26,7 +26,7 @@ jobs:
           xcodebuild -project Orbit.xcodeproj -scheme Orbit -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -40
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/Orbit.app Payload/
-          test -f Payload/Orbit.app/Controls.js
+          test ! -f Payload/Orbit.app/Controls.js
           plutil -lint Payload/Orbit.app/Info.plist
           zip -qry Orbit-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
